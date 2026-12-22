@@ -1,0 +1,45 @@
+{
+ "trolleyId": 111,
+ "storeId": 222,
+ "trolleyItems": [
+  {
+   "trolleyItemId": 333,
+   "productId": 5776216,
+   "trolleyDepartmentId": 17,
+   "description": "Smart Sale marino alimentare fino 1000 g",
+   "sanitizeDescription": "smart-sale-marino-alimentare-fino-1000-g",
+   "brand": "Smart",
+   "grmCode": "371",
+   "productInterval": null,
+   "quantity": 1,
+   "productType": "GROCERY",
+   "overriddenPrice": null,
+   "overriddenDiscountedPrice": null,
+   "premium": false,
+   "startDate": null,
+   "endDate": null,
+   "couponFidatyPoints": null,
+   "couponDiscountValue": null,
+   "addedNow": null,
+   "quantityDisabled": false,
+   "giftWrap": null,
+   "giftMessage": null,
+   "promoExclusion": false,
+   "fidatyClass": null,
+   "fidatySubClass": null,
+   "threshold": null,
+   "currency": null,
+   "couponFidatyPercentage": null,
+   "attributes": [],
+   "productCode": "371021",
+   "barcode": null,
+   "visibleAttributes": []
+  }
+ ],
+ "deletedItems": {
+  "notAvailableCause": [],
+  "originCause": [],
+  "traceabilityCause": []
+ },
+ "totalQuantity": 1
+}

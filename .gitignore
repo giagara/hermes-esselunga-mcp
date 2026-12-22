@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Virtualenv
+.venv/
+venv/
+
+# Secrets: never commit sessions/cookies/env
+.env
+.env.*
+!.env.example
+session*.json
+cookies*.json
+*.session.json

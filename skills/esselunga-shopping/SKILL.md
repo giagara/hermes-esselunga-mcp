@@ -43,7 +43,8 @@ English.
    scremato"). Then choose:
    - Compare by `unit_price` (€/kg, €/l), **not** by pack `price`: a bigger pack can be
      cheaper per kg, a smaller one cheaper overall. Mind the needed amount.
-   - Prefer items `on_offer` when their unit price is equal or better.
+   - Prefer items with `price_cut` when their unit price is equal or better; PUNTI FRAGOLA /
+     points offers (`on_offer` without `price_cut`) do not lower the price.
    - Respect known brand preferences.
    - Skip `out_of_stock` items and propose an alternative.
    - Use `get_product(code)` only when you need ingredients/allergens/details.
@@ -51,25 +52,29 @@ English.
    size) or you need a substitution, show 2-3 options (name, size, price, unit price, offer)
    and ask. Do not silently swap brands or formats.
 4. **Set quantities** with `set_cart_quantity(product_id, quantity)`.
-   - It **SETS** the final quantity, it does NOT add. Check `in_cart_qty` from the search
-     result (or `get_cart`) first: if 1 is already in the cart and the user wants 2 more,
-     set 3.
+   - It **SETS** the final quantity, it does NOT add. Before changing the quantity of an
+     item that may already be in the cart, check `get_cart` (do not rely on `in_cart_qty`
+     from search, it may be 0 even when the item is in the cart): if 1 is already in the
+     cart and the user wants 2 more, set 3.
    - Read the response: a `warning` means the site applied a different quantity (purchase
      limits); report it.
-5. **Recap.** At the end call `get_cart` and show an Italian recap table: product,
-   quantity, unit price, line total, offers used; then the **estimated** total and the
-   items not found or not added. Say clearly the total is an estimate.
+5. **Recap.** At the end call `get_cart` and recap in Italian as a **bullet list**, not a
+   table (the user may read on Discord/Telegram, which do not render markdown tables): one
+   line per product with name, quantity, unit price, line total, offer used; then the
+   **estimated** total and the items not found or not added. Say clearly the total is an
+   estimate.
 6. **Hand off.** Tell the user to open spesaonline.esselunga.it to choose the pick-up/
    delivery slot, review and pay. You cannot do it.
 
 ## Offers browsing
 
 - `list_offers(offer_type=..., query=..., category=...)` lists promoted products sorted by
-  discount %. Offer type ids come from `available_offer_types` in search results; common ones:
+  discount %, then real price cuts (`price_cut`) first. Offer type ids come from
+  `available_offer_types` in search results; common ones:
   - **PREZZI CORTI**: Esselunga temporary price cuts, for everyone.
   - **SCONTO FIDATY**: discount reserved to Fidaty loyalty card holders.
   - **PUNTI FRAGOLA**: extra Fidaty loyalty points ("punti fragola"), not a price cut.
-- An empty query may not be accepted: if you get an error or nothing, retry once with a
+- An empty query returns nothing (the site gives 0 results, no error): always pass a
   generic word ("latte", "pasta", "biscotti") or a `category` id from
   `available_categories`.
 - `search_products(query, only_offers=True)` restricts a normal search to offers.

@@ -115,13 +115,14 @@ def list_offers(
     limit: int = 30,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """List products on offer, sorted by discount_pct (highest first, within the page).
+    """List products on offer, sorted by discount_pct then price_cut (within the page).
 
     offer_type: one of the ids in `available_offer_types` (e.g. "PREZZI CORTI",
     "SCONTO FIDATY", "PUNTI FRAGOLA"); omit for all offer types.
-    query: an empty query may not be accepted by the site; if you get an error
-    or no results, pass a generic word (e.g. "latte", "pasta", "biscotti") or a
-    category id. limit max 50.
+    query: an empty query returns nothing (the site gives 0 results), so pass a
+    generic word (e.g. "latte", "pasta", "biscotti") or a category id.
+    `price_cut` is true only when the price is actually lowered (PUNTI FRAGOLA
+    offers give points, not a lower price). limit max 50.
     """
     return _safe(
         lambda s: s.list_offers(

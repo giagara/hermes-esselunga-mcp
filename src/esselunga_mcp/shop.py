@@ -66,6 +66,19 @@ class Shop:
     ) -> dict[str, Any]:
         limit, offset = _clamp_limit(limit), _clamp_offset(offset)
         query = (query or "").strip()
+        if not query and not category:
+            # Verified live: an empty query returns 0 results with HTTP 200, no error.
+            return {
+                "total": 0,
+                "offset": offset,
+                "items": [],
+                "available_offer_types": [],
+                "available_categories": [],
+                "note": (
+                    "Una ricerca vuota non restituisce nulla: passa una parola generica "
+                    '(es. "latte", "pasta", "biscotti") oppure una categoria.'
+                ),
+            }
         promo_ids: list[str] | None = None
         if offer_type:
             promo_ids = [offer_type]
@@ -107,7 +120,9 @@ class Shop:
             limit=limit,
             offset=offset,
         )
-        result["items"].sort(key=lambda i: i.get("discount_pct") or 0, reverse=True)
+        result["items"].sort(
+            key=lambda i: (i.get("discount_pct") or 0, bool(i.get("price_cut"))), reverse=True
+        )
         return result
 
     def get_product(self, code: str) -> dict[str, Any]:
@@ -123,19 +138,7 @@ class Shop:
         cached = self._cached(pid)
         if cached:
             return cached
-        # Search by description (the cart has no prices) and match by product_id.
-        name = (item.get("name") or "").strip()
-        if name:
-            try:
-                data = self.client.search(name, start=0, length=10)
-                found = models.compact_search(data)["items"]
-                self._remember(found)
-                cached = self._cached(pid)
-                if cached:
-                    return cached
-            except EsselungaError:
-                pass
-        # Fallback: exact lookup by product code, when the cart provides it.
+        # Exact lookup by product code first (the cart provides productCode): 1 request.
         code = item.get("code")
         if code:
             try:
@@ -143,10 +146,20 @@ class Shop:
                     self.client.product_detail(str(code)).get("displayableProduct") or {}
                 )
             except EsselungaError:
-                return None
-            if detail.get("product_id") == pid:
+                detail = {}
+            if detail.get("product_id") == pid and detail.get("discounted_price") is not None:
                 self._remember([detail])
                 return detail
+        # Fallback: search by description (the cart has no prices) and match by product_id.
+        name = (item.get("name") or "").strip()
+        if name:
+            try:
+                data = self.client.search(name, start=0, length=10)
+                found = models.compact_search(data)["items"]
+                self._remember(found)
+                return self._cached(pid)
+            except EsselungaError:
+                pass
         return None
 
     def get_cart(self) -> dict[str, Any]:

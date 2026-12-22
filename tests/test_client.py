@@ -7,7 +7,7 @@ import pytest
 import respx
 
 from esselunga_mcp import client as client_mod
-from esselunga_mcp.client import EsselungaClient
+from esselunga_mcp.client import EsselungaClient, _looks_like_error
 from esselunga_mcp.errors import (
     EsselungaAPIError,
     EsselungaError,
@@ -312,6 +312,53 @@ def test_error_body_with_200_status(anon_client):
         )
         with pytest.raises(EsselungaAPIError):
             anon_client.search("")
+
+
+REAL_ERROR = {
+    "code": "ECOM-500",
+    "type": "ERROR",
+    "message": "Si è verificato un errore",
+    "redirectURL": None,
+    "onConfirmURL": None,
+    "onDenyURL": None,
+    "feedbackURL": None,
+    "rootCauseType": None,
+    "entity": None,
+    "errorId": "abc123",
+    "checkoutStep": None,
+    "callToAction": None,
+}
+
+
+def test_real_error_shape_with_200_status(anon_client):
+    with respx.mock() as router:
+        router.post(BASE + "search/facet").mock(return_value=httpx.Response(200, json=REAL_ERROR))
+        with pytest.raises(EsselungaAPIError) as exc:
+            anon_client.search("latte")
+    assert exc.value.code == "ECOM-500"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        load_fixture("search_facet.json"),
+        load_fixture("product_detail.json"),
+        load_fixture("trolley.json"),
+        {"code": "ECOM-1", "message": "ok", "displayables": {}},
+        {"code": "ECOM-1", "message": "ok", "trolleyItems": []},
+        {"code": "ECOM-1", "message": "ok", "trolleyItemId": 3},
+        {"code": "371021", "message": "x"},
+        {"code": "ECOM-1"},
+    ],
+)
+def test_normal_payloads_not_errors(data):
+    assert _looks_like_error(data) is False
+
+
+def test_error_detection_shapes():
+    assert _looks_like_error(REAL_ERROR) is True
+    assert _looks_like_error({**REAL_ERROR, "trolleyItems": []}) is True  # errorId wins
+    assert _looks_like_error({"code": "ECOM-999", "message": "boom"}) is True
 
 
 def test_error_messages_are_redacted(client):

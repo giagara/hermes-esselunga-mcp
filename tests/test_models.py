@@ -19,6 +19,7 @@ def test_compact_search_plain_fixture():
         "discounted_price": 1.69,
         "on_offer": False,
         "discount_pct": 0,
+        "price_cut": False,
         "unit_price": "1,69 € / l",
         "offers": [],
         "out_of_stock": False,
@@ -68,12 +69,19 @@ def test_on_offer_with_promotions_but_same_price():
     }
     item = models.compact_product(entity)
     assert item["on_offer"] is True and item["discount_pct"] == 0
+    assert item["price_cut"] is False
     assert item["offers"] == ["Punti Fragola x2"]
 
 
 def test_missing_discounted_price_falls_back_to_price():
     item = models.compact_product({"id": 2, "price": 3.5, "discountedPrice": None})
     assert item["discounted_price"] == 3.5 and item["on_offer"] is False
+    assert item["price_cut"] is False
+
+
+def test_price_cut_true_when_discounted():
+    item = models.compact_product({"id": 3, "price": 2.0, "discountedPrice": 1.5})
+    assert item["price_cut"] is True and item["discount_pct"] == 25
 
 
 def test_compact_detail_fixture():

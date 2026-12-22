@@ -101,7 +101,7 @@ def test_limit_and_offset_clamped(shop):
     assert body["length"] == 50 and body["start"] == 0
 
 
-def test_list_offers_sorted_and_empty_query_well_formed(shop):
+def test_list_offers_sorted(shop):
     probe = search_payload(promo_ids=["PREZZI CORTI"])
     with respx.mock() as router:
         route = router.post(BASE + "search/facet").mock(
@@ -110,14 +110,44 @@ def test_list_offers_sorted_and_empty_query_well_formed(shop):
                 httpx.Response(200, json=load_fixture("search_facet_promo.json")),
             ]
         )
-        out = shop.list_offers()
-    for body in bodies(route):
-        assert body["query"] == "" and isinstance(body["start"], int)
-        assert isinstance(body["length"], int) and isinstance(body["filters"], list)
+        out = shop.list_offers(query="latte")
     assert bodies(route)[1]["length"] == 30
     assert bodies(route)[1]["filters"] == [{"type": "MSF_PROMO", "ids": ["PREZZI CORTI"]}]
     pcts = [i["discount_pct"] for i in out["items"]]
     assert pcts == sorted(pcts, reverse=True) and pcts[0] > pcts[-1]
+
+
+def test_list_offers_ties_prefer_price_cut(shop):
+    points = {"id": 1, "price": 3.0, "discountedPrice": 3.0, "promotionsDetail": [{}]}
+    cut = {"id": 2, "price": 3.0, "discountedPrice": 2.99}  # rounds to 0%
+    with respx.mock() as router:
+        router.post(BASE + "search/facet").mock(
+            return_value=httpx.Response(200, json=search_payload([points, cut]))
+        )
+        out = shop.list_offers(offer_type="PUNTI FRAGOLA", query="latte")
+    assert [i["discount_pct"] for i in out["items"]] == [0, 0]
+    assert [i["product_id"] for i in out["items"]] == [2, 1]
+    assert out["items"][0]["price_cut"] is True and out["items"][1]["price_cut"] is False
+
+
+@pytest.mark.parametrize("query", ["", "   "])
+def test_empty_query_without_category_skips_api(shop, query):
+    with respx.mock() as router:
+        out = shop.list_offers(query=query)
+        out2 = shop.search_products(query)
+        assert router.calls.call_count == 0
+    for res in (out, out2):
+        assert res["total"] == 0 and res["items"] == [] and "error" not in res
+        assert "vuota" in res["note"] and "latte" in res["note"]
+
+
+def test_empty_query_with_category_calls_api(shop):
+    with respx.mock() as router:
+        route = router.post(BASE + "search/facet").mock(
+            return_value=httpx.Response(200, json=load_fixture("search_facet.json"))
+        )
+        out = shop.search_products("", category="Latte, Yogurt e Uova")
+    assert route.call_count == 1 and "note" not in out
 
 
 def test_list_offers_api_error_propagates(shop):
@@ -126,7 +156,7 @@ def test_list_offers_api_error_propagates(shop):
             return_value=httpx.Response(400, json={"code": "ECOM-999", "message": "query vuota"})
         )
         with pytest.raises(EsselungaError, match="query vuota"):
-            shop.list_offers(offer_type="PREZZI CORTI")
+            shop.list_offers(offer_type="PREZZI CORTI", query="latte")
 
 
 def test_get_product(shop):
@@ -139,19 +169,21 @@ def test_get_product(shop):
 
 
 # --------------------------------------------------------------------- cart
-def test_get_cart_enriches_prices_via_search_and_caches(client):
+def test_get_cart_prices_by_code_first_and_caches(client):
     now = [1000.0]
     shop = Shop(client, clock=lambda: now[0])
-    with respx.mock() as router:
+    with respx.mock(assert_all_called=False) as router:
         router.get(BASE + "auth/trolley").mock(
             return_value=httpx.Response(200, json=trolley_with(qty=3))
         )
         search = router.post(BASE + "search/facet").mock(
             return_value=httpx.Response(200, json=search_payload([SALT]))
         )
+        detail = router.get(BASE + "displayable/detail/code/371021").mock(
+            return_value=httpx.Response(200, json=load_fixture("product_detail.json"))
+        )
         cart = shop.get_cart()
-        assert search.call_count == 1
-        assert bodies(search)[0]["query"] == "Smart Sale marino alimentare fino 1000 g"
+        assert detail.call_count == 1 and search.call_count == 0
         line = cart["items"][0]
         assert line["trolley_item_id"] == 333 and line["product_id"] == 5776216
         assert line["quantity"] == 3 and line["unit_price"] == 0.3
@@ -162,26 +194,40 @@ def test_get_cart_enriches_prices_via_search_and_caches(client):
         assert "stimati" in cart["note"]
         # cached
         shop.get_cart()
-        assert search.call_count == 1
+        assert detail.call_count == 1
         # TTL expiry -> looked up again
         now[0] += PRICE_TTL_SECONDS + 1
         shop.get_cart()
-        assert search.call_count == 2
+        assert detail.call_count == 2 and search.call_count == 0
 
 
-def test_get_cart_falls_back_to_detail_by_code(shop):
+def test_get_cart_falls_back_to_search_without_code(shop):
+    trolley = trolley_with(qty=2)
+    trolley["trolleyItems"][0]["productCode"] = None
+    with respx.mock() as router:
+        router.get(BASE + "auth/trolley").mock(return_value=httpx.Response(200, json=trolley))
+        search = router.post(BASE + "search/facet").mock(
+            return_value=httpx.Response(200, json=search_payload([SALT]))
+        )
+        cart = shop.get_cart()
+    assert search.call_count == 1
+    assert bodies(search)[0]["query"] == "Smart Sale marino alimentare fino 1000 g"
+    assert cart["estimated_total"] == 0.6 and cart["items"][0]["code"] == "371021"
+
+
+def test_get_cart_falls_back_to_search_when_detail_fails(shop):
     with respx.mock() as router:
         router.get(BASE + "auth/trolley").mock(
             return_value=httpx.Response(200, json=trolley_with(qty=2))
         )
-        router.post(BASE + "search/facet").mock(
-            return_value=httpx.Response(200, json=load_fixture("search_facet.json"))
-        )
         detail = router.get(BASE + "displayable/detail/code/371021").mock(
-            return_value=httpx.Response(200, json=load_fixture("product_detail.json"))
+            return_value=httpx.Response(404, json={"code": "ECOM-404", "message": "nf"})
+        )
+        search = router.post(BASE + "search/facet").mock(
+            return_value=httpx.Response(200, json=search_payload([SALT]))
         )
         cart = shop.get_cart()
-    assert detail.call_count == 1
+    assert detail.call_count == 1 and search.call_count == 1
     assert cart["estimated_total"] == 0.6 and cart["priced_items"] == 1
 
 

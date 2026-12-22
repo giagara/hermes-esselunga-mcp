@@ -288,7 +288,10 @@ class EsselungaClient:
 
 
 def _looks_like_error(data: dict[str, Any]) -> bool:
+    """Error body served with HTTP 200 (real ones carry ~12 keys incl. errorId)."""
     code = data.get("code")
-    return (
-        isinstance(code, str) and code.startswith("ECOM-") and "message" in data and len(data) <= 5
-    )
+    if not (isinstance(code, str) and code.startswith("ECOM-") and "message" in data):
+        return False
+    if "errorId" in data:
+        return True
+    return not any(k in data for k in ("displayables", "trolleyItems", "trolleyItemId"))

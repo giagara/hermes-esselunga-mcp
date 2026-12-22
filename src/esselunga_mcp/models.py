@@ -89,6 +89,7 @@ def compact_product(entity: dict[str, Any]) -> dict[str, Any]:
         "discounted_price": discounted,
         "on_offer": on_offer,
         "discount_pct": discount_pct(price, discounted),
+        "price_cut": bool(price is not None and discounted is not None and discounted < price),
         "unit_price": clean_label(entity.get("label")),
         "offers": _dedupe(offers),
         "out_of_stock": bool(entity.get("outOfStock")),
